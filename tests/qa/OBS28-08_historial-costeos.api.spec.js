@@ -1,0 +1,265 @@
+const { test, expect } = require("@playwright/test");
+const { modo } = require("../../adminFlex");
+const { authHeaders } = require("#apiToken");
+
+/**
+ * ─────────────────────────────────────────────────────────────────────────
+ * OBS28-08 — HISTORIAL DE COSTEOS  @api
+ *
+ * Lo que reportó Roberto (28-oct, ampliado el 11-nov): "No hay historial de
+ * costeo". El Costeo debe seguir consultable después de generar la
+ * cotización, y debe poderse sacar una cotización nueva partiendo de los
+ * proveedores originales.
+ *
+ * Causa (lectura de código, 1-dic): el costeo ERA una cotización con
+ * `stage: "COSTEO"`; al ponerle precios el editor guardaba sobre el MISMO
+ * documento con `stage: "COTIZACION"`, así que el costeo dejaba de existir.
+ *
+ * Contrato nuevo que este spec fija (decisiones de Enrique, 1-dic):
+ *   · El costeo es un documento propio de la OS: /entries/:id/costeos
+ *   · BORRADOR  → se corrige en sitio (no crea renglón en el historial).
+ *   · USADO     → ya generó cotización; queda congelado (409 COSTEO_USADO).
+ *   · Costeo nuevo: en blanco o "a partir de" uno anterior (copia líneas).
+ *   · Generar cotización crea una cotización NUEVA; nunca modifica una
+ *     cotización existente.
+ *
+ * ESTE SPEC NACE EN ROJO: las rutas /costeos todavía no existen.
+ *
+ * CÓMO CORRE (igual que los demás de qa/):
+ *   EMULADORES: emuladores + backend local + `node seed_emulator_user.js`
+ *     npx playwright test --project=qa tests/qa/OBS28-08_historial-costeos.api.spec.js
+ *   REFAC: $env:AUTH_REAL="1"; ID_WORKSHOP, SEED_EMAIL, SEED_PASSWORD (Dueño).
+ * ─────────────────────────────────────────────────────────────────────────
+ */
+
+const API = process.env.API || "http://localhost:3001/v1";
+const ID_WORKSHOP = process.env.ID_WORKSHOP || (modo === "emulador" ? "taller-prueba" : null);
+if (!ID_WORKSHOP) {
+  throw new Error('Falta ID_WORKSHOP (taller real de refac). Ej: $env:ID_WORKSHOP="05Pf..."');
+}
+const MECHANIC_ID = process.env.MECHANIC_ID || "mecanico-prueba";
+
+// Únicos por corrida. Teléfono: EXACTAMENTE 10 dígitos (estándar OBS31-08).
+const S = `${String(Date.now()).slice(-7)}`;
+const TELEFONO = `55${S}0`;
+const VIN = `OB28VIN${S}000`.slice(0, 17);
+
+const COSTO = 600;
+const COSTO_CORREGIDO = 640;
+const PRECIO = 850;
+const PRECIO_ASESOR = 990;
+const PROVEEDOR = `SUP-${S}`;
+
+let entryId;
+let costeo1;
+let costeo2;
+let quote1;
+
+async function call(request, method, path, body) {
+  const res = await request[method](`${API}${path}`, {
+    headers: await authHeaders(),
+    ...(body ? { data: body } : {}),
+  });
+  const json = await res.json().catch(() => null);
+  return { status: res.status(), body: json, data: json?.data ?? json };
+}
+const idOf = (d) => d?.id ?? d?.entryId ?? d?._id ?? d;
+/** Algunas rutas envuelven el resultado en `descripcion`; se pela si viene así. */
+const bloque = (d) => (d?.descripcion && typeof d.descripcion === "object" ? d.descripcion : d);
+
+async function listarCosteos(request) {
+  const r = await call(request, "get", `/entries/${entryId}/costeos`);
+  expect(r.status, `GET /costeos: ${JSON.stringify(r.body)}`).toBe(200);
+  return bloque(r.data)?.costeos || [];
+}
+async function listarCotizaciones(request) {
+  const r = await call(request, "get", `/entries/${entryId}/quotes?limit=50`);
+  return bloque(r.data)?.quotes || [];
+}
+
+const lineaCosteo = (costoProveedor) => ({
+  description: "Balatas delanteras",
+  count: 2,
+  unitPrice: PRECIO,
+  cost: PRECIO,
+  subtotal: 2 * PRECIO,
+  state: true,
+  costProveedor: costoProveedor,
+  utilidad: 41.67,
+  supplierId: PROVEEDOR,
+  supplierName: "Refaccionaria ACME",
+  availability: "VERDE",
+});
+const cuerpoCosteo = (costoProveedor) => ({
+  diagnostic: "ROJO · Frenos: balatas al límite",
+  parts: [lineaCosteo(costoProveedor)],
+  clientBringsParts: false,
+});
+
+test.describe("OBS28-08 — historial de costeos @api", () => {
+  test.describe.configure({ mode: "serial" });
+
+  test("preparación: una OS nueva no tiene costeos", async ({ request }) => {
+    const cliente = await call(request, "post", "/clients", {
+      fullName: `Cliente OBS28-08 ${S}`,
+      email: `obs2808.${S}@test.com`,
+      phone: TELEFONO,
+      idWorkshop: ID_WORKSHOP,
+      createdBy: MECHANIC_ID,
+    });
+    expect(cliente.status, JSON.stringify(cliente.body)).toBeLessThan(300);
+    const clientId = idOf(cliente.data);
+
+    const auto = await call(request, "post", "/cars", {
+      clientId, brand: "Nissan", model: "Versa", year: 2020,
+      vin: VIN, codeCar: `OB-${S.slice(-5)}`,
+      color: "Gris", fuel: "Gasolina", transmition: "Manual", km: 48000,
+    });
+    expect(auto.status, JSON.stringify(auto.body)).toBeLessThan(300);
+
+    const os = await call(request, "post", "/entries", {
+      idWorkshop: ID_WORKSHOP, clientId, carId: idOf(auto.data),
+      assigned_mechanic: MECHANIC_ID, status: 1,
+      observations: "spec OBS28-08 historial de costeos",
+      registerDate: Date.now(), approvalState: "EN ESPERA",
+    });
+    expect(os.status, JSON.stringify(os.body)).toBeLessThan(300);
+    entryId = idOf(os.data);
+
+    expect(await listarCosteos(request), "el historial de una OS nueva está vacío").toHaveLength(0);
+  });
+
+  test("crear un costeo: nace en BORRADOR, con número, autor y fecha", async ({ request }) => {
+    const r = await call(request, "post", `/entries/${entryId}/costeos`, cuerpoCosteo(COSTO));
+    expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
+    costeo1 = bloque(r.data);
+
+    expect(costeo1.id, "el costeo tiene id propio").toBeTruthy();
+    expect(costeo1.status).toBe("BORRADOR");
+    expect(costeo1.number, "primer costeo de la OS").toBe(1);
+    expect(costeo1.createdBy?.uid, "autor: quién lo hizo").toBeTruthy();
+    expect(typeof costeo1.createdAt, "fecha: cuándo se hizo").toBe("number");
+    expect(costeo1.parts[0].lineId, "el backend sella un id estable por línea").toBeTruthy();
+
+    // El costeo NO es una cotización: la OS sigue sin cotizaciones.
+    expect(await listarCotizaciones(request), "crear un costeo no crea cotización").toHaveLength(0);
+
+    const os = await call(request, "get", `/entries/${entryId}`);
+    expect(os.data?.hasCosteo, "el chip de Costeo de la tarjeta sigue pintándose").toBe(true);
+  });
+
+  test("un BORRADOR se corrige en sitio: no agrega renglón al historial", async ({ request }) => {
+    const r = await call(request, "put", `/entries/${entryId}/costeos/${costeo1.id}`, cuerpoCosteo(COSTO_CORREGIDO));
+    expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
+
+    const historial = await listarCosteos(request);
+    expect(historial, "corregir un borrador no crea otro costeo").toHaveLength(1);
+    expect(Number(historial[0].parts[0].costProveedor)).toBe(COSTO_CORREGIDO);
+    expect(historial[0].status).toBe("BORRADOR");
+  });
+
+  test("generar cotización crea una cotización NUEVA con proveedor y costo, y el costeo queda USADO", async ({ request }) => {
+    const r = await call(request, "post", `/entries/${entryId}/costeos/${costeo1.id}/generate-quote`);
+    expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
+    const salida = bloque(r.data);
+    quote1 = salida.quote;
+
+    expect(quote1?.id, "devuelve la cotización creada").toBeTruthy();
+    expect(quote1.costeoId, "la cotización recuerda de qué costeo salió").toBe(costeo1.id);
+    expect(quote1.stage).toBe("COTIZACION");
+    // La orden de compra se arma desde la cotización aprobada: debe traer su copia.
+    expect(Number(quote1.parts[0].costProveedor)).toBe(COSTO_CORREGIDO);
+    expect(quote1.parts[0].supplierId).toBe(PROVEEDOR);
+
+    expect(await listarCotizaciones(request)).toHaveLength(1);
+
+    const c = bloque((await call(request, "get", `/entries/${entryId}/costeos/${costeo1.id}`)).data);
+    expect(c.status).toBe("USADO");
+    expect(c.quoteId, "el historial dice en qué cotización se usó").toBe(quote1.id);
+  });
+
+  test("el costeo SIGUE consultable después de cotizar, aunque el Asesor edite la cotización", async ({ request }) => {
+    // Lo que hace el editor de cotización: manda las líneas con precio y stage COTIZACION.
+    const partes = quote1.parts.map((p) => ({
+      lineId: p.lineId,
+      description: p.description,
+      count: p.count,
+      unitPrice: PRECIO_ASESOR,
+      cost: PRECIO_ASESOR,
+      subtotal: p.count * PRECIO_ASESOR,
+      state: true,
+    }));
+    const put = await call(request, "put", `/entries/${entryId}/quotes/${quote1.id}`, {
+      diagnostic: quote1.diagnostic ?? "",
+      labor: [{ description: "Cambio de balatas", count: 1, unitPrice: 400, cost: 400, subtotal: 400, state: true }],
+      parts: partes,
+      status: 2,
+      clientBringsParts: false,
+      stage: "COTIZACION",
+    });
+    expect(put.status, JSON.stringify(put.body)).toBeLessThan(300);
+
+    // El síntoma original: tras cotizar, el costeo "desaparecía".
+    const historial = await listarCosteos(request);
+    expect(historial, "el costeo no se pierde al generar la cotización").toHaveLength(1);
+    const c = historial[0];
+    expect(c.id).toBe(costeo1.id);
+    expect(Number(c.parts[0].costProveedor), "conserva el costo original").toBe(COSTO_CORREGIDO);
+    expect(c.parts[0].supplierId, "conserva el proveedor original").toBe(PROVEEDOR);
+    expect(Number(c.parts[0].unitPrice), "editar la cotización no toca el costeo").toBe(PRECIO);
+  });
+
+  test("un costeo USADO queda congelado: editarlo responde 409 COSTEO_USADO", async ({ request }) => {
+    const r = await call(request, "put", `/entries/${entryId}/costeos/${costeo1.id}`, cuerpoCosteo(1));
+    expect(r.status, JSON.stringify(r.body)).toBe(409);
+    expect(JSON.stringify(r.body)).toContain("COSTEO_USADO");
+
+    const c = bloque((await call(request, "get", `/entries/${entryId}/costeos/${costeo1.id}`)).data);
+    expect(Number(c.parts[0].costProveedor), "el intento no cambió nada").toBe(COSTO_CORREGIDO);
+  });
+
+  test("no se puede generar dos cotizaciones del mismo costeo", async ({ request }) => {
+    const r = await call(request, "post", `/entries/${entryId}/costeos/${costeo1.id}/generate-quote`);
+    expect(r.status, JSON.stringify(r.body)).toBe(409);
+    expect(await listarCotizaciones(request)).toHaveLength(1);
+  });
+
+  test("costeo nuevo 'a partir de' uno anterior: copia líneas y proveedores, y el historial tiene 2 renglones", async ({ request }) => {
+    const r = await call(request, "post", `/entries/${entryId}/costeos`, { fromCosteoId: costeo1.id });
+    expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
+    costeo2 = bloque(r.data);
+
+    expect(costeo2.id).not.toBe(costeo1.id);
+    expect(costeo2.number).toBe(2);
+    expect(costeo2.status).toBe("BORRADOR");
+    expect(costeo2.fromCosteoId).toBe(costeo1.id);
+    expect(costeo2.parts[0].supplierId, "parte de los proveedores originales").toBe(PROVEEDOR);
+    expect(Number(costeo2.parts[0].costProveedor)).toBe(COSTO_CORREGIDO);
+
+    const historial = await listarCosteos(request);
+    expect(historial).toHaveLength(2);
+    expect(historial.map((c) => c.number).sort(), "numeración por OS").toEqual([1, 2]);
+    expect(historial.find((c) => c.id === costeo1.id).status, "el anterior sigue como estaba").toBe("USADO");
+  });
+
+  test("la cotización del costeo nuevo es OTRA cotización: la primera no cambia", async ({ request }) => {
+    const antes = bloque((await call(request, "get", `/entries/${entryId}/quotes/${quote1.id}`)).data);
+
+    const r = await call(request, "post", `/entries/${entryId}/costeos/${costeo2.id}/generate-quote`);
+    expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
+    const quote2 = bloque(r.data).quote;
+
+    expect(quote2.id, "es un documento distinto").not.toBe(quote1.id);
+    expect(quote2.costeoId).toBe(costeo2.id);
+    expect(await listarCotizaciones(request)).toHaveLength(2);
+
+    const despues = bloque((await call(request, "get", `/entries/${entryId}/quotes/${quote1.id}`)).data);
+    expect(Number(despues.parts[0].unitPrice), "la primera cotización conserva su precio").toBe(PRECIO_ASESOR);
+    expect(despues.updatedAt, "la primera cotización no se reescribió").toBe(antes.updatedAt);
+  });
+
+  test("un costeo de otra OS no se puede leer por esta ruta: 404", async ({ request }) => {
+    const r = await call(request, "get", `/entries/${entryId}/costeos/no-existe-${S}`);
+    expect(r.status).toBe(404);
+  });
+});
