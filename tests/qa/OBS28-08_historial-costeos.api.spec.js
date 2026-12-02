@@ -315,3 +315,117 @@ test.describe("OBS28-08 — historial de costeos @api", () => {
     console.log(`OBS28-08 · OS entregada con 3 costeos para revisar en pantalla: /costeo/${entryId}`);
   });
 });
+
+/**
+ * Trabajo adicional con la OS ya APROBADA (salió al probar OBS28-09, 2-dic).
+ * Sobre una OS aprobada, una cotización nueva debe nacer ANEXA a la oficial
+ * (Q31) para poder integrarse en la definitiva. La que se genera desde un
+ * costeo nacía suelta: ni oficial ni anexa, sin forma de autorizarla.
+ * OS propia: no depende del bloque de arriba.
+ */
+test.describe("OBS28-08 — costeo sobre una OS ya aprobada: la cotización nace anexa @api", () => {
+  test.describe.configure({ mode: "serial" });
+
+  let osAprobada;
+  let oficial;
+  let anexa;
+
+  const generar = async (request, cuerpo) => {
+    const c = await call(request, "post", `/entries/${osAprobada}/costeos`, cuerpo);
+    expect(c.status, `crear costeo: ${JSON.stringify(c.body)}`).toBeLessThan(300);
+    const g = await call(request, "post", `/entries/${osAprobada}/costeos/${bloque(c.data).id}/generate-quote`);
+    expect(g.status, `generar cotización: ${JSON.stringify(g.body)}`).toBeLessThan(300);
+    return bloque(g.data).quote;
+  };
+  const leerCotizacion = async (request, quoteId) =>
+    bloque((await call(request, "get", `/entries/${osAprobada}/quotes/${quoteId}`)).data);
+
+  test("preparación: OS con hoja de servicio, cotización desde costeo (no anexa) y aprobada", async ({ request }) => {
+    const cliente = await call(request, "post", "/clients", {
+      fullName: `Cliente OBS28-08 anexa ${S}`,
+      email: `obs2808.anexa.${S}@test.com`,
+      phone: `55${S}1`,
+      idWorkshop: ID_WORKSHOP,
+      createdBy: MECHANIC_ID,
+    });
+    expect(cliente.status, JSON.stringify(cliente.body)).toBeLessThan(300);
+    const clientId = idOf(cliente.data);
+
+    const auto = await call(request, "post", "/cars", {
+      clientId, brand: "Nissan", model: "Versa", year: 2020,
+      vin: `OB28ANX${S}000`.slice(0, 17), codeCar: `OA-${S.slice(-5)}`,
+      color: "Gris", fuel: "Gasolina", transmition: "Manual", km: 48000,
+    });
+    expect(auto.status, JSON.stringify(auto.body)).toBeLessThan(300);
+
+    const os = await call(request, "post", "/entries", {
+      idWorkshop: ID_WORKSHOP, clientId, carId: idOf(auto.data),
+      assigned_mechanic: MECHANIC_ID, status: 1,
+      observations: "spec OBS28-08 cotización anexa desde costeo",
+      registerDate: Date.now(), approvalState: "EN ESPERA",
+    });
+    expect(os.status, JSON.stringify(os.body)).toBeLessThan(300);
+    osAprobada = idOf(os.data);
+
+    const hoja = await call(request, "post", `/entries/${osAprobada}/service-sheet`, {
+      car_items: ["Documentos", "Llave"], checks: ["Servicio de Frenos"], isCheckAll: false,
+      observations: "Hoja del spec OBS28-08.", km: 48000, fuel_tank: "1/2",
+    });
+    expect(hoja.status, JSON.stringify(hoja.body)).toBeLessThan(300);
+    const hojas = bloque((await call(request, "get", `/entries/${osAprobada}/service-sheet?limit=10`)).data)?.serviceSheets || [];
+    expect(hojas.length, "la OS tiene hoja de servicio").toBeGreaterThan(0);
+
+    // Con la OS todavía EN ESPERA la cotización del costeo nace normal.
+    oficial = await generar(request, cuerpoCosteo(COSTO));
+    expect(Boolean(oficial.isAnnex), "OS sin aprobar: no es anexa").toBe(false);
+
+    const sel = await call(request, "put", `/entries/${osAprobada}/approve-selection`, {
+      approvedQuoteId: oficial.id,
+      approvedServiceSheetId: idOf(hojas[0]),
+    });
+    expect(sel.status, `selección oficial: ${JSON.stringify(sel.body)}`).toBeLessThan(300);
+    const apr = await call(request, "put", `/entries/${osAprobada}`, { approvalState: "APROBADA" });
+    expect(apr.status, `aprobar: ${JSON.stringify(apr.body)}`).toBeLessThan(300);
+  });
+
+  test("con la OS aprobada, la cotización de un costeo nuevo nace ANEXA a la oficial", async ({ request }) => {
+    anexa = await generar(request, {
+      diagnostic: "Hallazgo durante la reparación: amortiguador trasero",
+      parts: [{ ...lineaCosteo(800), description: "Amortiguador trasero" }],
+      clientBringsParts: false,
+    });
+
+    expect(anexa.id, "es otra cotización").not.toBe(oficial.id);
+    expect(anexa.isAnnex, "nace anexa").toBe(true);
+    expect(anexa.annexToQuoteId, "apunta a la oficial vigente").toBe(oficial.id);
+
+    const guardada = await leerCotizacion(request, anexa.id);
+    expect(guardada.isAnnex, "queda guardada como anexa").toBe(true);
+    expect(guardada.annexToQuoteId).toBe(oficial.id);
+    expect(guardada.costeoId, "recuerda de qué costeo salió").toBeTruthy();
+
+    const intacta = await leerCotizacion(request, oficial.id);
+    expect(intacta.parts, "la oficial no cambia").toHaveLength(1);
+    expect(Boolean(intacta.isAnnex)).toBe(false);
+  });
+
+  test("la anexa se integra en la definitiva, que pasa a ser la oficial", async ({ request }) => {
+    const r = await call(request, "post", `/entries/${osAprobada}/quotes/integrate-definitive`);
+    expect(r.status, `integrar: ${JSON.stringify(r.body)}`).toBeLessThan(300);
+    const definitivaId = bloque(r.data).definitiveQuoteId;
+    expect(definitivaId).toBeTruthy();
+
+    const definitiva = await leerCotizacion(request, definitivaId);
+    expect(definitiva.isDefinitive).toBe(true);
+    expect(definitiva.parts.map((p) => p.description).sort(), "lleva lo original y lo adicional")
+      .toEqual(["Amortiguador trasero", "Balatas delanteras"]);
+    expect(Number(definitiva.parts.find((p) => p.description === "Amortiguador trasero").costProveedor),
+      "conserva el costo de proveedor del adicional").toBe(800);
+
+    const integrada = await leerCotizacion(request, anexa.id);
+    expect(integrada.integratedIntoQuoteId, "la anexa queda marcada como integrada").toBe(definitivaId);
+
+    const os = await call(request, "get", `/entries/${osAprobada}`);
+    expect(os.data?.approvedSelection?.quoteId, "la definitiva es la nueva oficial").toBe(definitivaId);
+  });
+});
