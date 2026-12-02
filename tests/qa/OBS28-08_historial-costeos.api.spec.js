@@ -262,4 +262,56 @@ test.describe("OBS28-08 — historial de costeos @api", () => {
     const r = await call(request, "get", `/entries/${entryId}/costeos/no-existe-${S}`);
     expect(r.status).toBe(404);
   });
+
+  // Q11 — expediente cerrado. Caso que salió en la prueba manual H (2-dic): con
+  // el auto ENTREGADO el historial se sigue consultando, pero nada se escribe,
+  // y el rechazo trae un código estable para que la pantalla explique el motivo.
+  test("auto ENTREGADO: el historial se consulta, pero crear, corregir o generar responde 409 OS_ENTREGADA", async ({ request }) => {
+    // Un borrador vivo antes de entregar, para probar también que no se corrige.
+    const nuevo = await call(request, "post", `/entries/${entryId}/costeos`, { fromCosteoId: costeo2.id });
+    expect(nuevo.status, JSON.stringify(nuevo.body)).toBeLessThan(300);
+    const costeo3 = bloque(nuevo.data);
+
+    // El backend no deja entregar una OS sin diagnóstico registrado.
+    const dx = await call(request, "post", `/entries/${entryId}/diagnostics`, {
+      idMechanic: MECHANIC_ID,
+      generalObservations: "Diagnóstico para poder entregar (spec OBS28-08).",
+      findings: [
+        { id: `ob28-${S}`, system: "Frenos", component: "Balatas", finding: "Al límite.", severity: "ROJO", recommendation: "Cambio inmediato." },
+      ],
+    });
+    expect(dx.status, `diagnóstico: ${JSON.stringify(dx.body)}`).toBeLessThan(300);
+
+    for (const statusService of ["EN REPARACION", "ENTREGADO"]) {
+      const r = await call(request, "put", `/entries/${entryId}`, { statusService });
+      expect(r.status, `pasar la OS a ${statusService}: ${JSON.stringify(r.body)}`).toBeLessThan(300);
+    }
+
+    // Consultar sigue permitido: lista y detalle.
+    const historial = await listarCosteos(request);
+    expect(historial, "el historial sigue completo").toHaveLength(3);
+    const detalle = await call(request, "get", `/entries/${entryId}/costeos/${costeo1.id}`);
+    expect(detalle.status).toBe(200);
+    expect(bloque(detalle.data).parts[0].supplierId, "se siguen viendo los proveedores").toBe(PROVEEDOR);
+
+    const codigo = (r) => r.body?.errors?.[0]?.message;
+    const intentos = {
+      "crear en blanco": await call(request, "post", `/entries/${entryId}/costeos`, cuerpoCosteo(COSTO)),
+      "crear a partir de otro": await call(request, "post", `/entries/${entryId}/costeos`, { fromCosteoId: costeo1.id }),
+      "corregir el borrador": await call(request, "put", `/entries/${entryId}/costeos/${costeo3.id}`, cuerpoCosteo(COSTO)),
+      "generar cotización": await call(request, "post", `/entries/${entryId}/costeos/${costeo3.id}/generate-quote`),
+    };
+    for (const [que, r] of Object.entries(intentos)) {
+      expect(r.status, `${que}: ${JSON.stringify(r.body)}`).toBe(409);
+      expect(codigo(r), `${que}: código estable`).toBe("OS_ENTREGADA");
+    }
+
+    // Nada se escribió.
+    const despues = await listarCosteos(request);
+    expect(despues).toHaveLength(3);
+    expect(despues.find((c) => c.id === costeo3.id).status, "el borrador no cambió").toBe("BORRADOR");
+    expect(Number(despues.find((c) => c.id === costeo3.id).parts[0].costProveedor)).toBe(COSTO_CORREGIDO);
+    expect(await listarCotizaciones(request), "no nació ninguna cotización").toHaveLength(2);
+    console.log(`OBS28-08 · OS entregada con 3 costeos para revisar en pantalla: /costeo/${entryId}`);
+  });
 });
