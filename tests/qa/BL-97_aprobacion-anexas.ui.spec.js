@@ -253,7 +253,7 @@ test.describe("BL-97 — aprobación del cliente para cotizaciones anexas, por r
       // 5) La tarjeta de la OS lleva la marca "Adicional rechazado".
       await page.goto("/registro");
       await page.getByRole("button", { name: /^Aprobados$/ }).click();
-      await page.getByPlaceholder(/No\. de OS, placas, cliente o tel[eé]fono/i).fill(d.placas);
+      await page.getByPlaceholder(/No\. OS, placas, cliente o tel[eé]fono/i).fill(d.placas);
       await page.getByRole("button", { name: /^Buscar$/ }).click();
       await expect(page.getByTestId("adicional-rechazado").first()).toBeVisible({ timeout: 30000 });
       await foto("6-tarjeta-adicional-rechazado");
