@@ -66,7 +66,7 @@ async function entrarComo(page, { correo, password }) {
 async function abrirCosteo(page) {
   await page.goto(`/diagnostico-vista/${entryId}`);
   await page.getByRole("button", { name: /^costeo$/i }).first().click();
-  await expect(page.getByRole("heading", { name: /^Costeo$/ })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: /^Costeo\b/ })).toBeVisible({ timeout: 20000 });
 }
 
 /** La cotización/costeo que nació del guardado (la más reciente de la OS). */
@@ -139,12 +139,13 @@ test.describe("OBS-12/13 · el Diagnóstico técnico deja de traer el texto cruz
     await campos.nth(2).fill("600"); // costo proveedor
     await campos.nth(4).fill("850"); // precio cliente
 
-    const guardar = page.getByRole("button", { name: /guardar costeo/i });
-    await expect(guardar).toBeEnabled({ timeout: 10000 });
-    await guardar.click();
-    // Guardar el costeo CREA la cotización y lleva a la lista — la señal
-    // inequívoca de que el POST ocurrió (mismo criterio que cotizacion-costeo-ui).
-    await expect(page).toHaveURL(/\/cotizacion-vista\//, { timeout: 20000 });
+    // OBS28-08: el costeo ya no ES la cotización. «Generar cotización» pide
+    // confirmación, crea una cotización NUEVA y abre su editor.
+    const generar = page.getByTestId("costeo-generar");
+    await expect(generar).toBeEnabled({ timeout: 10000 });
+    await generar.click();
+    await page.getByRole("button", { name: /s[ií], generar/i }).click();
+    await expect(page).toHaveURL(/\/cotizacion-editar\//, { timeout: 20000 });
   });
 
   test("2) OBS-12: el Diagnóstico técnico trae la traducción comercial, NO las observaciones generales", async ({ playwright }) => {

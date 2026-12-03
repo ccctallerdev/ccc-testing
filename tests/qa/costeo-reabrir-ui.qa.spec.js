@@ -164,7 +164,7 @@ test.describe("El Costeo: puerta desde la tarjeta y reapertura @ui", () => {
 
     // El chip entra SIN ?diagnosticId=: la pantalla resuelve el diagnóstico sola.
     await expect(page).toHaveURL(/\/costeo\//, { timeout: 20000 });
-    await expect(page.getByRole("heading", { name: /^Costeo$/ })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole("heading", { name: /^Costeo\b/ })).toBeVisible({ timeout: 20000 });
     await expect(
       page.getByText(/falta el diagn[oó]stico de origen/i),
       "entrar sin ?diagnosticId= dejaba la pantalla muerta",
@@ -177,10 +177,14 @@ test.describe("El Costeo: puerta desde la tarjeta y reapertura @ui", () => {
     await campos.nth(2).fill(COSTO_PROVEEDOR);
     await campos.nth(4).fill(PRECIO_CLIENTE);
 
-    const guardar = page.getByRole("button", { name: /guardar costeo/i });
+    // OBS28-08: el costeo es un documento propio. «Guardar borrador» lo guarda
+    // y se queda en la pantalla (ya no crea una cotización ni navega); el
+    // renglón aparece en el historial de la OS.
+    const guardar = page.getByTestId("costeo-guardar");
     await expect(guardar).toBeEnabled({ timeout: 10000 });
     await guardar.click();
-    await expect(page).toHaveURL(/\/cotizacion-vista\//, { timeout: 20000 });
+    await expect(page.getByTestId("costeo-renglon-1")).toContainText(/borrador/i, { timeout: 20000 });
+    await expect(page).toHaveURL(/\/costeo\//);
   });
 
   test("ya costeada, el chip se pinta como etapa hecha", async ({ page }) => {
@@ -207,11 +211,12 @@ test.describe("El Costeo: puerta desde la tarjeta y reapertura @ui", () => {
     await entrarComo(page, DUENO);
     const tarjeta = await tarjetaDeLaOS(page);
     await tarjeta.getByRole("button", { name: /costeo/i }).click();
-    await expect(page.getByRole("heading", { name: /^Costeo$/ })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole("heading", { name: /^Costeo\b/ })).toBeVisible({ timeout: 20000 });
 
+    // OBS28-08: el aviso ahora dice «Estás editando el costeo 1 (borrador)».
     await expect(
-      page.getByText(/est[aá]s\s+corrigiendo el costeo/i),
-      "punto n18: reabrir arrancaba en blanco y guardar creaba otra cotización",
+      page.getByTestId("costeo-aviso-borrador"),
+      "punto n18: reabrir arrancaba en blanco y guardar creaba otro costeo",
     ).toBeVisible({ timeout: 15000 });
 
     const fila = filaRefaccion(page);

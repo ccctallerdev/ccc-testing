@@ -81,7 +81,7 @@ async function entrarComo(page, { correo, password }) {
 async function abrirCosteo(page) {
   await page.goto(`/diagnostico-vista/${entryId}`);
   await page.getByRole("button", { name: /^costeo$/i }).first().click();
-  await expect(page.getByRole("heading", { name: /^Costeo$/ })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: /^Costeo\b/ })).toBeVisible({ timeout: 20000 });
 }
 
 /** Renglón de refacción del Costeo/Cotización (se ancla por su placeholder). */
@@ -172,11 +172,13 @@ test.describe("Costeo -> Cotización por pantalla @ui", () => {
     await campos.nth(2).fill(COSTO_PROVEEDOR);
     await campos.nth(4).fill(PRECIO_CLIENTE);
 
-    const guardar = page.getByRole("button", { name: /guardar costeo/i });
-    await expect(guardar).toBeEnabled({ timeout: 10000 });
-    await guardar.click();
-    // Guardar el costeo CREA la cotización y lleva a la lista.
-    await expect(page).toHaveURL(/\/cotizacion-vista\//, { timeout: 20000 });
+    // OBS28-08: el costeo ya no ES la cotización. «Generar cotización» pide
+    // confirmación, crea una cotización NUEVA y abre su editor.
+    const generar = page.getByTestId("costeo-generar");
+    await expect(generar).toBeEnabled({ timeout: 10000 });
+    await generar.click();
+    await page.getByRole("button", { name: /s[ií], generar/i }).click();
+    await expect(page).toHaveURL(/\/cotizacion-editar\//, { timeout: 20000 });
   });
 
   test("al Asesor le llega el precio ya capturado y puede guardar sin recapturarlo", async ({ page }) => {
@@ -204,10 +206,18 @@ test.describe("Costeo -> Cotización por pantalla @ui", () => {
     await page.locator('input[type="datetime-local"]').first()
       .fill(`${manana.getFullYear()}-${dd(manana.getMonth() + 1)}-${dd(manana.getDate())}T17:00`);
 
+    // La mano de obra arranca oculta («Sin cotizar» marcado) porque el costeo
+    // no manda renglones de mano de obra: el Asesor la destapa y la captura
+    // completa, con descripción (mismo paso que recorrido-ui-completo).
+    const sinCotizar = page.getByRole("checkbox", { name: /sin cotizar/i }).first();
+    await expect(sinCotizar, "no encontré la casilla «Sin cotizar» de Mano de obra").toBeVisible({ timeout: 20000 });
+    if (await sinCotizar.isChecked()) await sinCotizar.uncheck();
+
     const filaManoObra = page
       .locator("div.grid")
       .filter({ has: page.getByPlaceholder(/Ej\. Cambio de aceite/i) })
       .last();
+    await filaManoObra.locator("input").nth(0).fill("Cambio de balatas delanteras");
     await filaManoObra.locator("input").nth(1).fill("2");
     await filaManoObra.locator("input").nth(2).fill("450");
 

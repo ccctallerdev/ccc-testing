@@ -931,7 +931,7 @@ test(
         // clic desde la vista del diagnostico y no con un goto a /costeo.
         await page.goto(`/diagnostico-vista/${entryId}`);
         await page.getByRole("button", { name: /^costeo$/i }).first().click();
-        await expect(page.getByRole("heading", { name: /^Costeo$/ })).toBeVisible({ timeout: 20000 });
+        await expect(page.getByRole("heading", { name: /^Costeo\b/ })).toBeVisible({ timeout: 20000 });
 
         // OJO: "Trabajos a realizar" NO se escribe aqui. Son los hallazgos que
         // capturo el Mecanico: el ROJO viene bloqueado (obligatorio) y los
@@ -956,16 +956,15 @@ test(
         await camposCosteo.nth(2).fill("600");
         await camposCosteo.nth(4).fill("850");
 
-        const guardarCosteo = page.getByRole("button", { name: /guardar costeo/i });
-        await expect(
-          guardarCosteo,
-          "«Guardar costeo» sigue deshabilitado: ni trabajos ni refacciones válidas",
-        ).toBeEnabled({ timeout: 10000 });
-        await guardarCosteo.click();
-        // Guardar el costeo CREA la cotización (stage COSTEO, sin precios de mano
-        // de obra) y lleva a la lista. No hay que crear otra después: si se crean
-        // dos, al aprobar sale la pantalla de selección oficial.
-        await expect(page).toHaveURL(/\/cotizacion-vista\//, { timeout: 20000 });
+        // OBS28-08: el costeo ya no ES la cotización. «Generar cotización» pide
+        // confirmación, crea una cotización NUEVA y abre su editor.
+        const generarCotizacion = page.getByTestId("costeo-generar");
+        await expect(generarCotizacion, "«Generar cotización» sigue deshabilitado: ni trabajos ni refacciones válidas").toBeEnabled({ timeout: 10000 });
+        await generarCotizacion.click();
+        await page.getByRole("button", { name: /s[ií], generar/i }).click();
+        await expect(page).toHaveURL(/\/cotizacion-editar\//, { timeout: 20000 });
+        // No hay que generar otra después: si se crean dos, al aprobar sale la
+        // pantalla de selección oficial.
         await respiro(page);
       });
 
