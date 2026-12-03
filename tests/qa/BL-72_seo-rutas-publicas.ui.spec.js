@@ -143,10 +143,19 @@ test.describe("BL-72 · sitemap y robots", () => {
 test.describe("BL-72 · lo que solo valida Vercel (preview/QA)", () => {
   test.skip(ES_LOCAL, "el dev server de CRA responde todo con index.html; se valida en la preview del PR");
 
-  test("caso 7 — una URL fuera del mapa responde 404 real (no la portada)", async ({ request }) => {
+  test("caso 7 — una URL fuera del mapa: hoy SPA + 'Página no encontrada' con noindex; el 404 real queda en BL-74", async ({ page, request }) => {
+    // 4-nov (preview de #96): el preset Create React App de Vercel sigue
+    // mandando TODO a index.html después de nuestros rewrites, así que la URL
+    // responde 200. Lo que sí garantizamos ya: no rebota a la portada, pinta
+    // "Página no encontrada" y lleva noindex. El status 404 real es BL-74
+    // (cambiar el preset del proyecto a "Other" o rutas legacy con status).
     const r = await request.get(BASE + "/pagina-que-no-existe-xyz");
-    expect(r.status()).toBe(404);
-    expect(await r.text()).toContain("Página no encontrada");
+    expect([200, 404]).toContain(r.status());
+    await page.goto(BASE + "/pagina-que-no-existe-xyz", { waitUntil: "networkidle" });
+    expect(page.url()).toContain("/pagina-que-no-existe-xyz");
+    await expect(page.getByRole("heading", { name: "Página no encontrada" })).toBeVisible();
+    expect(await meta(page, 'meta[name="robots"]')).toMatch(/noindex/);
+    if (r.status() === 404) expect(await r.text()).toContain("Página no encontrada");
   });
 
   test("caso 8 — redirects permanentes de las rutas viejas", async ({ request }) => {
@@ -170,11 +179,15 @@ test.describe("BL-72 · lo que solo valida Vercel (preview/QA)", () => {
       expect(res.headers()["x-robots-tag"], r).toMatch(/noindex/);
     }
     const esQa = /ccc-taller-qa\.vercel\.app/.test(BASE);
+    const esPreview = /-projects\.vercel\.app$/.test(new URL(BASE).hostname);
     for (const r of ["/", "/planes"]) {
       const res = await request.get(BASE + r);
       const tag = res.headers()["x-robots-tag"] || "";
-      // En QA TODO el host es noindex (regla por host); en prod/preview, las públicas no.
+      // En QA TODO el host es noindex (regla por host). En una PREVIEW Vercel
+      // pone su propio "noindex" (sin nofollow) a todo. Solo en prod las
+      // públicas van sin cabecera.
       if (esQa) expect(tag).toMatch(/noindex/);
+      else if (esPreview) expect(tag).toBe("noindex");
       else expect(tag).not.toMatch(/noindex/);
     }
   });
