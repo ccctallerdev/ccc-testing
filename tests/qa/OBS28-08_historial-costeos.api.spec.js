@@ -410,6 +410,12 @@ test.describe("OBS28-08 — costeo sobre una OS ya aprobada: la cotización nace
   });
 
   test("la anexa se integra en la definitiva, que pasa a ser la oficial", async ({ request }) => {
+    // BL-97: una anexa solo se integra si el cliente la aprobó.
+    const visto = await call(request, "post", `/entries/${osAprobada}/quotes/${anexa.id}/annex-approve`, {
+      approvedParts: [0], approvedLabor: [],
+    });
+    expect(visto.status, `aprobar la anexa: ${JSON.stringify(visto.body)}`).toBeLessThan(300);
+
     const r = await call(request, "post", `/entries/${osAprobada}/quotes/integrate-definitive`);
     expect(r.status, `integrar: ${JSON.stringify(r.body)}`).toBeLessThan(300);
     const definitivaId = bloque(r.data).definitiveQuoteId;
