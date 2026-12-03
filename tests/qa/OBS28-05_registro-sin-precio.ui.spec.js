@@ -11,7 +11,8 @@ const { test, expect } = require("@playwright/test");
  *      $999/mes MXN cuando termine tu prueba gratis"
  *   El visitante lee un cobro, no ve que es una prueba gratis y no se registra.
  *
- *   Decisión (Enrique, 2-dic): quitar SOLO la línea del precio. Se quedan el
+ *   Decisión (Enrique, 2 y 3-dic): quitar SOLO la línea del precio y poner en
+ *   su lugar "Comienza tu prueba gratuita". Se quedan el
  *   título "Plan Premium · Mensual", el enlace "Cambiar a anual", la línea de
  *   la promoción Club Elite y el texto de "14 días gratis, sin tarjeta".
  *
@@ -62,6 +63,8 @@ test.describe("OBS28-05 — el registro del taller no muestra el precio del plan
       // Lo que se queda: prueba gratis, título del plan y el cambio de ciclo.
       await expect(contenido(page).getByText(/14 días gratis, sin tarjeta de crédito/)).toBeVisible();
       await expect(contenido(page).getByText(c.titulo)).toBeVisible({ timeout: 15000 });
+      // En el lugar del precio va la invitación a la prueba.
+      await expect(contenido(page).getByText("Comienza tu prueba gratuita", { exact: true })).toBeVisible();
       if (c.cambiar) {
         await expect(contenido(page).getByRole("button", { name: c.cambiar })).toBeVisible();
       } else {
@@ -78,6 +81,7 @@ test.describe("OBS28-05 — el registro del taller no muestra el precio del plan
         await contenido(page).getByRole("button", { name: c.cambiar }).click();
         await expect(contenido(page).getByRole("button", { name: /Cambiar a (mensual|anual)/ })).toBeVisible();
         await expect(contenido(page).getByRole("button", { name: c.cambiar })).toHaveCount(0);
+        await expect(contenido(page).getByText("Comienza tu prueba gratuita", { exact: true })).toBeVisible();
         await foto(`2-${c.nombre}-tras-cambiar`);
         await sinImportes(page, "tras cambiar de ciclo");
       }
