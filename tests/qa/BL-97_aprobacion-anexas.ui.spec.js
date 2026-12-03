@@ -18,7 +18,8 @@ const { authHeaders } = require("#apiToken");
  * Qué hace cada rol:
  *   Dueño, Administrador, Asesor, Recepción
  *     1. Anexa A en espera: etiqueta "En espera del cliente" y NO hay botón
- *        "Integrar en definitiva".
+ *        "Integrar en definitiva". El panel lateral del historial muestra el
+ *        estado y el botón "Registrar respuesta del cliente".
  *     2. "Cliente confirmó" por conceptos: acepta la bomba, rechaza la banda.
  *        Queda "Aprobada por el cliente", sin "Editar", y la banda aparece
  *        como no aceptada.
@@ -205,6 +206,17 @@ test.describe("BL-97 — aprobación del cliente para cotizaciones anexas, por r
       await expect(page.getByText(/Historial de cotizaciones de esta OS/i)).toBeVisible();
       await expect(integrarBtn(page), "sin anexas aprobadas no se ofrece integrar").toHaveCount(0);
       await foto("1-anexa-en-espera");
+
+      // 1b) El panel lateral del historial también dice el estado y lleva
+      //     directo a registrar la respuesta (antes: solo "Ver en página").
+      await page.getByRole("button", { name: /En espera del cliente/ }).first().click();
+      await expect(page.getByTestId("panel-anexa-estado")).toContainText(/en espera del cliente/i, { timeout: 15000 });
+      await foto("1b-panel-lateral");
+      await page.getByTestId("panel-responder-anexa").click();
+      await expect(page.getByTestId("anexa-respuesta")).toBeVisible({ timeout: 30000 });
+      // El panel pudo abrir la otra anexa: se vuelve a la A para seguir.
+      await page.goto(vista(d.anexaA));
+      await expect(estado).toHaveText(/en espera del cliente/i, { timeout: 30000 });
 
       // 2) Cliente confirmó por conceptos: acepta la bomba, rechaza la banda.
       await page.getByTestId("anexa-confirmar").click();
