@@ -31,7 +31,10 @@ const { test, expect } = require("@playwright/test");
  */
 
 const CICLOS = [
-  { nombre: "sin parámetros (Premium mensual por defecto)", url: "/registro-taller", titulo: /Plan .+ · Mensual/, cambiar: /Cambiar a anual/ },
+  // BL-98 (3-dic): entrar SIN plan ya no muestra "Plan Premium · Mensual" sino
+  // "Plan Starter gratis por 14 días"; ese caso vive en BL-98_plan-starter.ui.spec.js.
+  // Aquí se cubre el recuadro CON plan elegido, que es donde podía salir el precio.
+  { nombre: "básico mensual", url: "/registro-taller?plan=basico&cycle=0", titulo: /Plan .+ · Mensual/, cambiar: /Cambiar a anual/ },
   { nombre: "mensual", url: "/registro-taller?plan=premium&cycle=0", titulo: /Plan .+ · Mensual/, cambiar: /Cambiar a anual/ },
   { nombre: "anual", url: "/registro-taller?plan=premium&cycle=1", titulo: /Plan .+ · Anual/, cambiar: /Cambiar a mensual/ },
   { nombre: "Club Elite", url: "/registro-taller?plan=premium&cycle=2", titulo: /Plan .+ · Club Elite \(anual\)/, cambiar: null },
