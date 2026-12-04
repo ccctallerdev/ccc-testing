@@ -20,6 +20,10 @@ const { test, expect } = require("@playwright/test");
  *   dice "Cambiar de plan" y lleva a la sección de Planes. Si se entra desde
  *   Básico / Premium / Master, el recuadro queda como estaba.
  *
+ *   De las pruebas manuales (misma rama): BL-99 — /registro-taller no subía al
+ *   inicio al llegar desde /planes y el recuadro quedaba tapado por el menú; y
+ *   la nota del ahorro anual se partía a media frase con cuatro cajas en fila.
+ *
  * Es una página PÚBLICA: no hay sesión ni roles, así que aquí no aplica la
  * matriz de los 6 roles. Se recorre como visitante. No hay cambio de API.
  *
@@ -110,6 +114,37 @@ test.describe("BL-98 — caja Plan Starter gratis por 14 días @ui", () => {
     await expect(cajaStarter(page).getByText("GRATIS", { exact: true })).toBeVisible();
     await expect(cajaStarter(page).getByRole("link", { name: /COMENZAR RETO/i })).toHaveAttribute("href", "/registro-taller");
     expect(await cajaStarter(page).innerText()).not.toMatch(/\$\s?\d|\/\s?año/i);
+
+    // La nota del ahorro anual ("Ahorra 2 meses, sólo pagas 10"): si no cabe en un
+    // renglón, el salto cae después de la coma, nunca a media frase.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const notas = seccionPlanes(page).getByTestId("plan-nota-anual");
+    const n = await notas.count();
+    for (let i = 0; i < n; i++) {
+      const partes = await notas.nth(i).locator("span").evaluateAll((els) =>
+        els.map((e) => ({ texto: e.textContent.trim(), alto: e.getBoundingClientRect().height, renglon: parseFloat(getComputedStyle(e).lineHeight) || 21 })));
+      for (const parte of partes) {
+        expect(parte.alto, `"${parte.texto}" va en un solo renglón`).toBeLessThan(parte.renglon * 1.6);
+      }
+      if (partes.length === 2) expect(partes[0].texto.endsWith(","), "la primera parte termina en la coma").toBe(true);
+    }
+  });
+
+  test("BL-99 — /registro-taller abre desde arriba aunque se llegue con la página desplazada", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 640 });
+    for (const destino of ["starter", "pago"]) {
+      await page.goto("/planes");
+      const boton = destino === "starter"
+        ? cajaStarter(page).getByRole("link", { name: /COMENZAR RETO/i })
+        : seccionPlanes(page).locator('a[href*="/registro-taller?plan="]').first();
+      await boton.scrollIntoViewIfNeeded();
+      expect(await page.evaluate(() => window.scrollY), "se parte de una página desplazada").toBeGreaterThan(300);
+      await boton.click();
+      await esperarRegistro(page);
+      await expect.poll(() => page.evaluate(() => window.scrollY), { message: `${destino}: la página queda arriba` }).toBe(0);
+      await expect(recuadro(page), `${destino}: el recuadro del plan se ve sin desplazar`).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("heading", { name: "Registra tu taller" })).toBeInViewport({ ratio: 1 });
+    }
   });
 
   test("BL-98 C — desde la caja Starter: registro como Plan Starter y 'Cambiar de plan' regresa a Planes", async ({ page }, testInfo) => {
