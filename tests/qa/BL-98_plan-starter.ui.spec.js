@@ -17,7 +17,7 @@ const { test, expect } = require("@playwright/test");
  *
  *   En /registro-taller, cuando se entra SIN plan en la URL, el recuadro dice
  *   "Plan Starter gratis por 14 días" (no "Plan Premium · Mensual") y el enlace
- *   dice "Cambiar de plan" y lleva a la sección de Planes. Si se entra desde
+ *   dice "Cambiar de plan" y lleva a las cajas de Planes (quedan al inicio de la pantalla). Si se entra desde
  *   Básico / Premium / Master, el recuadro queda como estaba.
  *
  *   De las pruebas manuales (misma rama): BL-99 — /registro-taller no subía al
@@ -161,9 +161,15 @@ test.describe("BL-98 — caja Plan Starter gratis por 14 días @ui", () => {
     await testInfo.attach("C1-registro-starter", { body: await page.screenshot(), contentType: "image/png" });
 
     await recuadro(page).getByRole("link", { name: "Cambiar de plan" }).click();
-    await expect(page).toHaveURL(/\/planes(#Planes)?$/);
+    await expect(page).toHaveURL(/\/planes#PlanesCajas$/);
     await expect(cajaStarter(page)).toBeVisible({ timeout: 15000 });
-    await expect(cajaStarter(page)).toBeInViewport({ timeout: 10000 });
+    // La pantalla queda con las cajas al inicio: la Starter justo debajo del menú
+    // (64 px), con su etiqueta "EMPIEZA AQUÍ" a la vista y no a media pantalla.
+    await expect
+      .poll(async () => Math.round((await cajaStarter(page).boundingBox()).y), { message: "la caja Starter queda arriba, bajo el menú", timeout: 10000 })
+      .toBeLessThanOrEqual(130);
+    expect((await cajaStarter(page).boundingBox()).y, "la caja no queda tapada por el menú").toBeGreaterThanOrEqual(80);
+    await expect(cajaStarter(page).getByText("EMPIEZA AQUÍ", { exact: true })).toBeInViewport({ ratio: 1 });
     await testInfo.attach("C2-de-vuelta-en-planes", { body: await page.screenshot(), contentType: "image/png" });
   });
 
