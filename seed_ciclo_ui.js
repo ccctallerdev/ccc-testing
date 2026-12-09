@@ -120,12 +120,12 @@ const addCosteo = (entryId, inventoryId) =>
     stage: "COSTEO",
   });
 
-/** Cotización con precios + anticipo. */
+/** Cotización con precios + anticipo. BL-96: el precio va en `unitPrice` (canónico) y `cost` es su espejo. */
 const addQuote = (entryId, inventoryId) =>
   post(`/entries/${entryId}/quotes`, {
     diagnostic: "Cotización del recorrido",
-    labor: [{ description: "Cambio de balatas", count: 2, cost: 400, subtotal: 800 }],
-    parts: [{ description: "Balatas", count: 2, cost: 850, subtotal: 1700, ...(inventoryId ? { inventoryId } : {}) }],
+    labor: [{ description: "Cambio de balatas", count: 2, unitPrice: 400, cost: 400, subtotal: 800 }],
+    parts: [{ description: "Balatas", count: 2, unitPrice: 850, cost: 850, subtotal: 1700, ...(inventoryId ? { inventoryId } : {}) }],
     status: 2,
     stage: "COTIZACION",
     advance: 500,
