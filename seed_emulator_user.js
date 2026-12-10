@@ -79,6 +79,10 @@ async function main() {
       idWorkshop: ID_WORKSHOP,
       isActive: true,
       isDeleted: false,
+      // BL-76: las cuentas de prueba no abren el tutorial de bienvenida; si no,
+      // el popup taparía la pantalla en todos los specs de UI. El spec de
+      // BL-76 lo enciende y lo vuelve a apagar él solo.
+      hideTutorial: true,
       createdAt: now,
       updatedAt: now,
     },

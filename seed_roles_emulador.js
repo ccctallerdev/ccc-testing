@@ -66,6 +66,9 @@ async function main() {
         idWorkshop: ID_WORKSHOP,
         isActive: true,
         isDeleted: false,
+        // BL-76: sin tutorial de bienvenida en las cuentas de prueba (ver
+        // seed_emulator_user.js).
+        hideTutorial: true,
         createdAt: now,
         updatedAt: now,
       },
