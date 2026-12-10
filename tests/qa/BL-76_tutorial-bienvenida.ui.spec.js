@@ -196,6 +196,25 @@ test.describe("BL-76 — Tutorial de bienvenida, por roles @ui", () => {
         await casilla(tercera).uncheck();
         await boton(tercera, "Cerrar").click();
         await expect.poll(() => api.leer(), { timeout: 10000 }).toBe(false);
+        // Detalle hallado en las manuales (10-dic): al desmarcarla en un
+        // tutorial abierto a mano, el popup se cerraba y volvía a abrirse en
+        // el paso 1. Debe quedarse cerrado…
+        await esperarQueNoSeAbra(tercera);
+
+        // ── 9. …también saliendo por "¡Allá vamos!" (el camino del reporte) ──
+        await api.poner(true);
+        const cuarta = await otraSesion();
+        await esperarQueNoSeAbra(cuarta);
+        await avatar(cuarta).click();
+        await opcionMenu(cuarta).click();
+        for (let i = 0; i < 3; i++) await boton(cuarta, "Siguiente").click();
+        await casilla(cuarta).uncheck();
+        await boton(cuarta, "¡Allá vamos!").click();
+        await expect.poll(() => api.leer(), { timeout: 10000 }).toBe(false);
+        await esperarQueNoSeAbra(cuarta);
+        // …y en el siguiente inicio de sesión sí vuelve a abrirse solo.
+        const quinta = await otraSesion();
+        await expect(titulo(quinta, "¡Bienvenido a Control Central Car!")).toBeVisible({ timeout: 15000 });
       } finally {
         for (const ctx of contextos) await ctx.close();
         await api.poner(true); // las cuentas de prueba se quedan SIN tutorial
