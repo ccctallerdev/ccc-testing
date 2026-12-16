@@ -201,7 +201,8 @@ test.describe("BL-95 — la cotización anexa se puede editar desde su vista, po
       await filaManoObra.locator("input").nth(1).fill("1");
       await filaManoObra.locator("input").nth(2).fill("300");
       await foto("2-mano-de-obra");
-      await page.getByRole("button", { name: /^guardar$/i }).first().click();
+      // BL-106: la anexa en espera ahora ofrece "Guardar borrador" / "Guardar y mostrar al cliente".
+      await page.getByRole("button", { name: /^guardar( borrador)?$/i }).first().click();
       await expect(page, "la anexa no se guardó (¿«Información incompleta»?)").toHaveURL(/\/cotizacion-vista\//, { timeout: 30000 });
 
       // 3) Quedó guardada, sigue siendo anexa y conserva el costo del costeo.

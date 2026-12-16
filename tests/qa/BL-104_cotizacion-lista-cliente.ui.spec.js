@@ -17,8 +17,8 @@ const { authHeaders } = require("#apiToken");
  *     mostrar al cliente», con un texto que explica la diferencia.
  *   · La vista de la cotización lleva una etiqueta: «Borrador: el cliente aún
  *     no la ve en la app» o «Visible para el cliente en la app».
- *   · En una anexa (orden ya aprobada) sigue habiendo un solo «Guardar»: eso
- *     lo cubre la regresión de BL-95, que guarda una anexa con ese botón.
+ *   · Las anexas (orden ya aprobada) tienen su propio spec desde BL-106:
+ *     tests/qa/BL-106_anexas-app.ui.spec.js.
  *
  * Qué hace cada rol:
  *   Dueño, Administrador, Asesor, Recepción   ven los dos botones; guardan
