@@ -221,7 +221,8 @@ test.describe("Costeo -> Cotización por pantalla @ui", () => {
     await filaManoObra.locator("input").nth(1).fill("2");
     await filaManoObra.locator("input").nth(2).fill("450");
 
-    await page.getByRole("button", { name: /^guardar$/i }).first().click();
+    // BL-104: en una OS en espera el editor ofrece "Guardar borrador" / "Guardar y mostrar al cliente".
+    await page.getByRole("button", { name: /^guardar( borrador)?$/i }).first().click();
     // Si no se mueve, casi siempre es el toast "Información incompleta o
     // valores invalidos" — que NO contiene la palabra "error".
     await expect(

@@ -180,7 +180,7 @@ test.describe("BL-103 — nadie edita ni borra la oficial aprobada, por roles @u
       await page.goto(`/cotizacion-editar/${os.entryId}?quoteId=${os.quoteId}`);
       if (rol.cotiza) {
         await expect(page.getByRole("heading", { name: "Cotización oficial aprobada" })).toBeVisible({ timeout: 30000 });
-        await expect(page.getByRole("button", { name: /^Guardar$/ }), "sin formulario para guardar").toHaveCount(0);
+        await expect(page.getByRole("button", { name: /^Guardar( borrador| y mostrar al cliente)?$/ }), "sin formulario para guardar").toHaveCount(0);
         await foto("1-editor-bloqueado");
       } else {
         await expect(page, `${rol.nombre} no entra al editor`).not.toHaveURL(/\/cotizacion-editar\//, { timeout: 30000 });
@@ -206,7 +206,7 @@ test.describe("BL-103 — nadie edita ni borra la oficial aprobada, por roles @u
       await page.goto(`/cotizacion-editar/${integrada.entryId}?quoteId=${integrada.quoteId}`);
       if (rol.cotiza) {
         await expect(page.getByRole("heading", { name: "Cotización de solo consulta" })).toBeVisible({ timeout: 30000 });
-        await expect(page.getByRole("button", { name: /^Guardar$/ }), "sin formulario para guardar").toHaveCount(0);
+        await expect(page.getByRole("button", { name: /^Guardar( borrador| y mostrar al cliente)?$/ }), "sin formulario para guardar").toHaveCount(0);
         await foto("3-integrada-solo-consulta");
       } else {
         await expect(page, `${rol.nombre} no entra al editor`).not.toHaveURL(/\/cotizacion-editar\//, { timeout: 30000 });

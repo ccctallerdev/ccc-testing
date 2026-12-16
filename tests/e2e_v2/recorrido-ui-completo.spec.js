@@ -1100,7 +1100,8 @@ test(
           "el total no cuadró: 2×850 de refacción + 2×450 de mano de obra",
         ).toBeVisible({ timeout: 10000 });
 
-        await page.getByRole("button", { name: /^guardar$/i }).first().click();
+        // BL-104: el cliente la aprueba desde la app, así que se guarda MOSTRÁNDOLA.
+        await page.getByRole("button", { name: /^guardar( y mostrar al cliente)?$/i }).first().click();
         // Al guardar bien, la app regresa sola a la lista. Si no se mueve, casi
         // siempre es el toast "Información incompleta o valores invalidos" — que
         // NO contiene la palabra "error", por eso se busca por su texto.

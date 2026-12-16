@@ -187,7 +187,8 @@ test.describe("BL-62 — borrar / vaciar / desvincular partidas de la cotizació
       await inputs.nth(1).fill("1"); // cantidad
       if ((await inputs.count()) > 2) await inputs.nth(2).fill("150"); // precio (si el rol lo ve)
       await seccion.screenshot({ path: testInfo.outputPath(`3-libre-${rol.clave}.png`) });
-      await page.getByRole("button", { name: /^guardar$/i }).click();
+      // BL-104: en una OS en espera el editor ofrece "Guardar borrador" / "Guardar y mostrar al cliente".
+      await page.getByRole("button", { name: /^guardar( borrador)?$/i }).click();
       await expect(page, "regresa a la vista de cotizaciones").toHaveURL(/\/cotizacion-vista\//, { timeout: 20000 });
 
       const q = (await call(request, "get", `/entries/${d.entryId}/quotes/${d.quoteId}`)).data;

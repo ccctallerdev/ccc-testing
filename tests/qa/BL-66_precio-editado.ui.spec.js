@@ -178,7 +178,8 @@ test.describe("BL-66 — el precio unitario editado se guarda, por roles @ui", (
       // 2) Se cambia el precio de la partida EXISTENTE y se guarda.
       await precio.fill(String(PRECIO_NUEVO));
       await foto("2-precio-editado");
-      await page.getByRole("button", { name: /^guardar$/i }).first().click();
+      // BL-104: en una OS en espera el editor ofrece "Guardar borrador" / "Guardar y mostrar al cliente".
+      await page.getByRole("button", { name: /^guardar( borrador)?$/i }).first().click();
       await expect(page, "la cotización no se guardó (¿«Información incompleta»?)").toHaveURL(/\/cotizacion-vista\//, { timeout: 30000 });
 
       // 3) Lo que quedó guardado: el precio NUEVO, con su subtotal, y el costo
