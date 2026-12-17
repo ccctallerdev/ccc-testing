@@ -7,3 +7,5 @@ scripts/registro-talleres-resultado.json
 # Glob a propósito: cada spec nuevo estrena su carpeta y no hay que acordarse
 # de venir a agregarla aquí.
 scripts/debug*/
+# Credenciales locales de cuentas de prueba (nunca al repositorio).
+.env.local
