@@ -1,5 +1,8 @@
 const { test, expect } = require("@playwright/test");
 
+// BL-107 (16-dic-2026): el aviso de "sin suscripción" cambió de texto a
+// "Tu taller aún no tiene un plan activo" (el anterior sonaba a error).
+
 /**
  * ═══════════════════════════════════════════════════════════════════════════
  * BL-27 — El rebote a /suscripcion dice POR QUÉ @ui
@@ -85,7 +88,7 @@ const CASOS = [
     id: "1", titulo: "la lectura del estado FALLA (500) → 'no pudimos verificar' + reintentar",
     preparar: (page) => statusConCodigo(page, 500),
     motivo: "no_verificado", texto: /No pudimos verificar tu plan/, boton: /Volver a intentar/,
-    noDebe: /No encontramos una suscripción/,
+    noDebe: /Tu taller aún no tiene un plan activo/,
   },
   {
     id: "2", titulo: "sin suscripción (404 en billing y en la lectura legada)",
@@ -93,7 +96,7 @@ const CASOS = [
       await statusConCodigo(page, 404);
       await page.route(RE_LEGADO, (route) => route.fulfill({ status: 404, body: "{}" }));
     },
-    motivo: "sin_suscripcion", texto: /No encontramos una suscripción para tu taller/,
+    motivo: "sin_suscripcion", texto: /Tu taller aún no tiene un plan activo/,
     extra: /soporte@controlcentralcar\.com/,
   },
   {
@@ -158,7 +161,7 @@ test.describe("BL-27 · caso 7 — la cuenta no carga (users 500) → 'no pudimo
       await expect(aviso(page), "antes solo había un toast").toBeVisible({ timeout: 20000 });
       await expect(aviso(page)).toHaveAttribute("data-motivo", "perfil_no_cargado");
       await expect(aviso(page)).toContainText("No pudimos cargar tu cuenta");
-      await expect(aviso(page)).not.toContainText(/No encontramos una suscripción/);
+      await expect(aviso(page)).not.toContainText(/Tu taller aún no tiene un plan activo/);
       await page.screenshot({ path: testInfo.outputPath(`c7-${rol.clave}.png`), fullPage: true });
 
       await page.unroute(RE_USERS);
