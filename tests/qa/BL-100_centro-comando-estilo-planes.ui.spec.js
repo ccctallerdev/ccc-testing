@@ -53,7 +53,8 @@ test.describe("BL-100 — Centro de Comando con el estilo de Planes @ui", () => 
     const botones = decision(page).locator('a[href*="/registro-taller?plan="]');
     expect(await botones.count()).toBe(await titulos.count());
     for (let i = 0; i < (await botones.count()); i++) {
-      await expect(botones.nth(i)).toContainText("COMENZAR RETO");
+      // BL-107 (16-dic-2026): las cajas de pago ya no ofrecen la prueba.
+      await expect(botones.nth(i)).toContainText("SUSCRIBIRME");
       expect(await botones.nth(i).getAttribute("href"), "siempre en mensual").toMatch(/cycle=0$/);
     }
 

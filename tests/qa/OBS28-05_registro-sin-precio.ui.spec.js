@@ -30,14 +30,13 @@ const { test, expect } = require("@playwright/test");
  * ════════════════════════════════════════════════════════════════════════
  */
 
+// BL-107 (16-dic-2026): con plan elegido el registro es ahora una suscripción
+// con PAGO DIRECTO y SÍ muestra el importe que se cobra hoy (decisión de Dev:
+// los planes de pago ya no dan prueba). Esos casos viven en
+// BL-107_pago-directo.ui.spec.js. La regla de OBS28-05 sigue viva donde nació:
+// en la PRUEBA GRATIS (Plan Starter) no se muestra ningún precio.
 const CICLOS = [
-  // BL-98 (3-dic): entrar SIN plan ya no muestra "Plan Premium · Mensual" sino
-  // "Plan Starter gratis por 14 días"; ese caso vive en BL-98_plan-starter.ui.spec.js.
-  // Aquí se cubre el recuadro CON plan elegido, que es donde podía salir el precio.
-  { nombre: "básico mensual", url: "/registro-taller?plan=basico&cycle=0", titulo: /Plan .+ · Mensual/, cambiar: /Cambiar a anual/ },
-  { nombre: "mensual", url: "/registro-taller?plan=premium&cycle=0", titulo: /Plan .+ · Mensual/, cambiar: /Cambiar a anual/ },
-  { nombre: "anual", url: "/registro-taller?plan=premium&cycle=1", titulo: /Plan .+ · Anual/, cambiar: /Cambiar a mensual/ },
-  { nombre: "Club Elite", url: "/registro-taller?plan=premium&cycle=2", titulo: /Plan .+ · Club Elite \(anual\)/, cambiar: null },
+  { nombre: "Plan Starter (prueba gratis)", url: "/registro-taller", titulo: "Plan Starter gratis por 14 días", cambiar: null, starter: true },
 ];
 
 /** Contenido de la página de registro (sin encabezado ni pie del sitio). */
@@ -70,6 +69,8 @@ test.describe("OBS28-05 — el registro del taller no muestra el precio del plan
       await expect(contenido(page).getByText("Comienza tu prueba gratuita", { exact: true })).toBeVisible();
       if (c.cambiar) {
         await expect(contenido(page).getByRole("button", { name: c.cambiar })).toBeVisible();
+      } else if (c.starter) {
+        await expect(contenido(page).getByRole("button", { name: /Cambiar a/ })).toHaveCount(0);
       } else {
         await expect(contenido(page).getByText("Promoción Club Elite: paga 9 meses y usa 12")).toBeVisible();
         await expect(contenido(page).getByRole("button", { name: /Cambiar a/ })).toHaveCount(0);

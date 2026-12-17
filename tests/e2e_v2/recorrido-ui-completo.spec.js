@@ -599,7 +599,9 @@ test(
     // No hay atajo: cada corrida registra un taller NUEVO. Reutilizar uno
     // saltaba justo la parte que mas se rompe.
     await etapa(page, "1) Registro del taller (14 dias gratis, sin tarjeta)", async () => {
-      await page.goto("/registro-taller?plan=premium&cycle=0");
+      // BL-107 (16-dic-2026): sin plan en la URL = Plan Starter (prueba sin
+      // tarjeta, topes del Premium). Con ?plan= el registro manda a pagar.
+      await page.goto("/registro-taller");
 
       await page.locator('input[name="workshopName"]').fill(TALLER.nombre);
       await page.locator('input[name="workshopEmail"]').fill(TALLER.correo);

@@ -50,7 +50,10 @@ const { db, auth } = require("../../qaAdmin");
  * ═══════════════════════════════════════════════════════════════════════════
  */
 
-const PLAN = process.env.TRIAL_PLAN || "basico";
+// BL-107 (16-dic-2026): la prueba sin tarjeta entra SOLO por el Plan Starter
+// (/registro-taller sin plan), que prueba con los topes del Premium. Con plan
+// en la URL el registro ahora manda a pagar con tarjeta. TRIAL_PLAN ya no aplica.
+const PLAN = "premium";
 const PASSWORD = process.env.TRIAL_PASSWORD || "Demo1234!";
 const SIN_STRIPE = process.env.TRIAL_SIN_STRIPE === "1";
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -241,7 +244,7 @@ test.describe("FEAT-TRIAL21 · prueba de dos etapas por pantalla", () => {
 
       // ── 1. Registro SIN tarjeta ───────────────────────────────────────────
       await test.step("1) registro: 14 días gratis y ni un campo de tarjeta", async () => {
-        await page.goto(`/registro-taller?plan=${PLAN}&cycle=0`);
+        await page.goto("/registro-taller");
 
         await expect(
           page.getByText(/sin tarjeta|14 d[ií]as gratis/i).first(),
