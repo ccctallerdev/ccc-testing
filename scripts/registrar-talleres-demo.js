@@ -395,12 +395,9 @@ async function enviarRegistro(page, taller) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
 
   await fillByName(page, "workshopName", taller.workshopName);
-  await fillByName(page, "workshopEmail", taller.workshopEmail);
-  await fillByName(page, "workshopPhone", taller.workshopPhone);
-  await fillByName(page, "workshopAddress", taller.workshopAddress);
+  // BL-109 (17-dic-2026): el registro ya no pide correo, teléfono ni
+  // dirección del taller, ni apellidos.
   await fillByName(page, "name", taller.name);
-  await fillByName(page, "firstSurname", taller.firstSurname);
-  await fillByName(page, "secondSurname", taller.secondSurname);
   await fillByName(page, "phone", taller.phone);
   await fillByName(page, "email", taller.email);
   await fillByName(page, "password", taller.password);

@@ -257,12 +257,9 @@ test.describe("FEAT-TRIAL21 · prueba de dos etapas por pantalla", () => {
         ).toHaveCount(0);
 
         await page.locator('input[name="workshopName"]').fill(TALLER.nombre);
-        await page.locator('input[name="workshopEmail"]').fill(TALLER.correo);
-        await page.locator('input[name="workshopPhone"]').fill(TALLER.telefono);
-        await page.locator('input[name="workshopAddress"]').fill(TALLER.direccion);
+        // BL-109 (17-dic-2026): el registro ya no pide correo, teléfono ni
+        // dirección del taller, ni apellidos.
         await page.locator('input[name="name"]').fill(ADMIN.nombre);
-        await page.locator('input[name="firstSurname"]').fill(ADMIN.apellidoP);
-        await page.locator('input[name="secondSurname"]').fill(ADMIN.apellidoM);
         await page.locator('input[name="email"]').fill(ADMIN.correo);
         await page.locator('input[name="phone"]').fill(ADMIN.telefono);
         await page.locator('input[name="password"]').fill(ADMIN.password);

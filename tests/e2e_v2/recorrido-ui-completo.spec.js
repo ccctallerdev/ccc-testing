@@ -604,13 +604,10 @@ test(
       await page.goto("/registro-taller");
 
       await page.locator('input[name="workshopName"]').fill(TALLER.nombre);
-      await page.locator('input[name="workshopEmail"]').fill(TALLER.correo);
-      await page.locator('input[name="workshopPhone"]').fill(TALLER.telefono);
-      await page.locator('input[name="workshopAddress"]').fill(TALLER.direccion);
+      // BL-109 (17-dic-2026): el registro ya no pide correo, teléfono ni
+      // dirección del taller, ni apellidos.
 
       await page.locator('input[name="name"]').fill(TALLER.admin.nombre);
-      await page.locator('input[name="firstSurname"]').fill(TALLER.admin.apellidoP);
-      await page.locator('input[name="secondSurname"]').fill(TALLER.admin.apellidoM);
       await page.locator('input[name="email"]').fill(TALLER.admin.correo);
       await page.locator('input[name="phone"]').fill(TALLER.admin.telefono);
       await page.locator('input[name="password"]').fill(TALLER.admin.password);

@@ -161,11 +161,9 @@ test.describe("con IDs de prueba", () => {
 
     const llenar = async (name, valor) => page.locator(`[name="${name}"]`).first().fill(valor);
     await llenar("workshopName", "Taller BL-73");
-    await llenar("workshopEmail", `taller+bl73${S}@test.com`);
-    await llenar("workshopPhone", `55${S}0`);
-    await llenar("workshopAddress", "Calle 1, Puebla");
+    // BL-109 (17-dic-2026): el registro ya no pide correo, teléfono ni
+    // dirección del taller, ni apellidos.
     await llenar("name", "Ruth");
-    await llenar("firstSurname", "Solis");
     await llenar("email", `bl73+${S}@test.com`);
     await llenar("phone", `55${S}1`);
     await llenar("password", "secreto123");
