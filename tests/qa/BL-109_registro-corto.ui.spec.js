@@ -13,8 +13,9 @@ const { test, expect } = require("@playwright/test");
  *   los llena después en Configuración.
  *
  *   Casos:
- *     A. Plan Starter: los cinco campos ya no existen; quedan seis campos, con
- *        nombre accesible, de 44 px o más, y cabe en un celular de 375 px.
+ *     A. Plan Starter: los cinco campos ya no existen; quedan seis campos en
+ *        un solo bloque (sin secciones ni aviso de datos por llenar después),
+ *        con nombre accesible, de 44 px o más, y cabe en un celular de 375 px.
  *     B. Planes de pago (mensual, anual, Club Elite): los mismos seis campos.
  *     C. Enviar el Starter: el alta viaja solo con el nombre del taller y sin
  *        apellidos.
@@ -49,7 +50,7 @@ const { test, expect } = require("@playwright/test");
 const QUITADOS = ["workshopEmail", "workshopPhone", "workshopAddress", "firstSurname", "secondSurname"];
 const QUEDAN = [
   ["workshopName", "Nombre del taller"],
-  ["name", "Tu nombre"],
+  ["name", "Nombre de usuario"],
   ["phone", "Teléfono"],
   ["email", "Correo (será tu usuario)"],
   ["password", null],
@@ -84,7 +85,11 @@ async function revisarCampos(page) {
   // Solo quedan esos seis campos para escribir.
   await expect(page.locator("form input")).toHaveCount(QUEDAN.length);
   await expect(page.getByText(/Correo del taller|Teléfono del taller|apellido/i)).toHaveCount(0);
-  await expect(page.getByTestId("registro-datos-despues")).toContainText(/los podrás\s+agregar después/);
+  // Todo en un solo bloque, sin títulos de sección ni aviso de datos pendientes.
+  await expect(page.getByTestId("registro-campos").locator("input")).toHaveCount(QUEDAN.length);
+  await expect(page.locator("form fieldset"), "sin secciones separadas").toHaveCount(0);
+  await expect(page.getByText(/Datos del taller|Tu cuenta de administrador/)).toHaveCount(0);
+  await expect(page.getByText(/agregar después|llenar después|dentro del sistema/i), "sin aviso de datos por llenar después").toHaveCount(0);
 }
 
 async function llenar(page, { taller, correo, telefono }) {
