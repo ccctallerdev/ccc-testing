@@ -15,7 +15,8 @@ const { test, expect } = require("@playwright/test");
  *   Casos:
  *     A. Plan Starter: los cinco campos ya no existen; quedan seis campos en
  *        un solo bloque (sin secciones ni aviso de datos por llenar después),
- *        con nombre accesible, de 44 px o más, y cabe en un celular de 375 px.
+ *        cada uno con su etiqueta visible arriba, de 44 px o más, y cabe en un
+ *        celular de 375 px.
  *     B. Planes de pago (mensual, anual, Club Elite): los mismos seis campos.
  *     C. Enviar el Starter: el alta viaja solo con el nombre del taller y sin
  *        apellidos.
@@ -53,8 +54,8 @@ const QUEDAN = [
   ["name", "Nombre de usuario"],
   ["phone", "Teléfono"],
   ["email", "Correo (será tu usuario)"],
-  ["password", null],
-  ["confirmPassword", null],
+  ["password", "Contraseña"],
+  ["confirmPassword", "Confirmar contraseña"],
 ];
 const RUTAS_PAGO = [
   { nombre: "básico mensual", url: "/registro-taller?plan=basico&cycle=0" },
@@ -78,7 +79,14 @@ async function revisarCampos(page) {
   for (const [name, etiqueta] of QUEDAN) {
     await expect(campo(page, name), `el campo ${name} debe seguir`).toHaveCount(1);
     await expect(campo(page, name)).toBeVisible();
-    if (etiqueta) await expect(campo(page, name), `nombre accesible de ${name}`).toHaveAttribute("aria-label", etiqueta);
+    // Etiqueta VISIBLE y ligada al campo: lleno, se sigue sabiendo cuál es.
+    const id = await campo(page, name).getAttribute("id");
+    expect(id, `${name} debe tener id para ligar su etiqueta`).toBeTruthy();
+    const rotulo = page.locator(`form label[for="${id}"]`);
+    await expect(rotulo, `etiqueta visible de ${name}`).toBeVisible();
+    await expect(rotulo).toHaveText(`${etiqueta} *`);
+    const tamano = await rotulo.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(tamano, `etiqueta de ${name}: letra de 16 px o más`).toBeGreaterThanOrEqual(16);
     const caja = await campo(page, name).boundingBox();
     expect(caja.height, `${name}: al menos 44 px de alto`).toBeGreaterThanOrEqual(44);
   }

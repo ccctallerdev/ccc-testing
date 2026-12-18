@@ -112,8 +112,8 @@ test.describe.configure({ mode: "default" });
 // ─────────────────────────────────────────────────────────────────────────
 test.describe("OBS21-09 — A) registro del taller @ui", () => {
   const campos = (page) => ({
-    clave: page.getByPlaceholder("Contraseña (mín. 6 caracteres) *"),
-    confirmar: page.getByPlaceholder("Confirmar contraseña *"),
+    clave: page.locator('form [name="password"]'),
+    confirmar: page.locator('form [name="confirmPassword"]'),
   });
 
   const abrir = async (page) => {
