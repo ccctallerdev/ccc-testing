@@ -13,12 +13,13 @@ const { authHeaders } = require("#apiToken");
  *       de los volúmenes no gratuitos (antes cualquiera los obtenía de ahí).
  *     · Los archivos del goteo viven en la carpeta privada `academia/**` de
  *       Storage, sin lectura para nadie; el back entrega un enlace temporal
- *       solo con un código válido y solo de volúmenes ya desbloqueados.
+ *       solo a la sesión del Dueño o de un Administrador, y solo de
+ *       volúmenes ya desbloqueados.
  *
  *   Casos A (corren en local y en QA): contrato de GET /volumes.
  *   Casos B (SOLO emulador): suben un archivo de prueba a academia/, lo
- *   cuelgan del volumen v3 y comprueban que sin código no se abre y con
- *   código sí. En QA esto se revisa con el guion manual, después de correr
+ *   cuelgan del volumen v3 y comprueban que directo no se abre y con la
+ *   sesión del Dueño sí. En QA esto se revisa con el guion manual, después de correr
  *   scripts/proteger-archivos-academy.js; aquí se saltan con su motivo.
  *
  * ── CÓMO CORRERLO (PowerShell, desde ccc-testing) ─────────────────────────
@@ -30,7 +31,7 @@ const { authHeaders } = require("#apiToken");
  *
  * ── ROJO ESPERADO sin el cambio ───────────────────────────────────────────
  *   A1 (los no gratuitos traen pdfUrl/audioUrl), B1 (academia/ no tiene regla:
- *   también da 403, pasa) y B2 (unlock devuelve el enlace público, no el
+ *   también da 403, pasa) y B2 (el sistema devuelve el enlace público, no el
  *   protegido).
  * ═══════════════════════════════════════════════════════════════════════
  */
@@ -44,9 +45,9 @@ const RUTA = `academia/volumenes/v3/bl60-prueba-${S}.pdf`;
 const CONTENIDO = `%PDF-1.4 archivo de prueba BL-60 ${S}`;
 const DIA = 24 * 60 * 60 * 1000;
 
-// Código de prueba con la forma real: 8 caracteres del alfabeto (sin 0 ni 1).
-const CODIGO = `ZZ${S.replace(/[01]/g, "2")}`.slice(0, 8);
-const ctx = { previo: null, code: CODIGO, idAcceso: `spec-bl60-${S}`, subido: false };
+// Taller del Dueño de la semilla (el de authHeaders): con su sesión se pide el archivo.
+const ID_WORKSHOP = process.env.ID_WORKSHOP || "taller-prueba";
+const ctx = { previo: null, accesoPrevio: undefined, subido: false };
 
 const leer = async (request, ruta, headers) => {
   const res = await request.get(`${API}${ruta}`, { headers: headers || {} });
@@ -59,7 +60,9 @@ test.describe.configure({ mode: "default" });
 
 test.afterAll(async () => {
   if (ctx.previo) await db().collection("volumes").doc("v3").set(ctx.previo); // deja v3 como estaba
-  await db().collection("academy_access").doc(ctx.idAcceso).delete().catch(() => {});
+  // El registro de Academy del taller de la semilla vuelve a como estaba.
+  if (ctx.accesoPrevio === null) await db().collection("academy_access").doc(ID_WORKSHOP).delete().catch(() => {});
+  else if (ctx.accesoPrevio) await db().collection("academy_access").doc(ID_WORKSHOP).set(ctx.accesoPrevio);
   if (ctx.subido) {
     await fetch(objeto(RUTA), { method: "DELETE", headers: { Authorization: "Bearer owner" } }).catch(() => {});
   }
@@ -99,7 +102,7 @@ test.describe("BL-60 A — GET /volumes ya no reparte los enlaces del goteo @api
   });
 });
 
-test.describe("BL-60 B — el archivo protegido solo se abre con código (emulador) @api", () => {
+test.describe("BL-60 B — el archivo protegido solo se abre con la sesión del taller (emulador) @api", () => {
   test.beforeAll(async () => {
     if (!EMU) return;
     // Archivo de prueba en la carpeta privada (el emulador acepta «owner» como administrador).
@@ -114,22 +117,26 @@ test.describe("BL-60 B — el archivo protegido solo se abre con código (emulad
     if (!doc.exists) throw new Error("No existe volumes/v3: corre `node seed_volumenes_emulador.js --apply`.");
     ctx.previo = doc.data();
     await db().collection("volumes").doc("v3").set({ pdfPath: RUTA, pdfUrl: "" }, { merge: true });
-    // Un acceso de prueba con v3 abierto (registrado hoy) y nada más.
-    await db().collection("academy_access").doc(ctx.idAcceso).set({
-      idWorkshop: ctx.idAcceso, code: ctx.code, registradoEl: new Date(Date.now() - DIA), pagosMensuales: [], anualDesde: null,
-      createdAt: new Date(), updatedAt: new Date(), lastSentAt: null,
+    // El taller de la semilla, por lo que dura el spec: registrado ayer y sin
+    // pagos → v3 abierto y v4 pendiente. Se guarda lo que tenía para restaurarlo.
+    const ref = db().collection("academy_access").doc(ID_WORKSHOP);
+    const antes = await ref.get();
+    ctx.accesoPrevio = antes.exists ? antes.data() : null;
+    await ref.set({
+      idWorkshop: ID_WORKSHOP, registradoEl: new Date(Date.now() - DIA), pagosMensuales: [], anualDesde: null,
+      createdAt: new Date(), updatedAt: new Date(),
     });
   });
 
-  test("B1 — sin código, el archivo no se puede leer directo (ni conociendo la ruta)", async () => {
+  test("B1 — el archivo no se puede leer directo (ni conociendo la ruta)", async () => {
     test.skip(!EMU, "solo emulador; en QA se revisa con el guion manual tras proteger-archivos-academy.js");
     const directo = await fetch(`${objeto(RUTA)}?alt=media`);
     expect(directo.status, "lectura directa sin sesión").toBe(403);
   });
 
-  test("B2 — con el código, unlock entrega un enlace que sí abre el archivo", async ({ request }) => {
+  test("B2 — con la sesión del Dueño, el sistema entrega un enlace que sí abre el archivo", async ({ request }) => {
     test.skip(!EMU, "solo emulador; en QA se revisa con el guion manual tras proteger-archivos-academy.js");
-    const res = await request.post(`${API}/public/academy/unlock`, { data: { code: ctx.code } });
+    const res = await request.get(`${API}/academy/volumes`, { headers: await authHeaders() });
     const json = await res.json().catch(() => null);
     expect(res.status(), JSON.stringify(json).slice(0, 300)).toBe(200);
     const vols = json.data.volumenes;

@@ -136,8 +136,8 @@ test.describe("BL-76 — Tutorial de bienvenida, por roles @ui", () => {
         await expect(boton(page, "Cerrar")).toBeVisible();
         await foto(page, `${rol.clave}-1-bienvenida`);
 
-        // ── 2. Los cuatro pasos, con su recuadro de video ──
-        for (const paso of ["Configuración", "Usuarios", "Inventarios y proveedores"]) {
+        // ── 2. Los pasos, con su recuadro de video (BL-60, 23-dic-2026: se agregó «Academy» al final) ──
+        for (const paso of ["Configuración", "Usuarios", "Inventarios y proveedores", "Academy"]) {
           await boton(page, "Siguiente").click();
           await expect(titulo(page, paso)).toBeVisible();
           await expect(popup(page).getByTestId("tutorial-media")).toBeVisible();
@@ -149,7 +149,7 @@ test.describe("BL-76 — Tutorial de bienvenida, por roles @ui", () => {
         await expect(boton(page, "Cerrar")).toHaveCount(0);
         await expect(popup(page).getByRole("link", { name: /Abrir el manual/ })).toHaveAttribute("href", "/manual.pdf");
         await boton(page, "Anterior").click();
-        await expect(titulo(page, "Usuarios")).toBeVisible();
+        await expect(titulo(page, "Inventarios y proveedores")).toBeVisible();
         await boton(page, "Siguiente").click();
 
         // ── 3. Cerrar SIN marcar la casilla ──
@@ -207,7 +207,7 @@ test.describe("BL-76 — Tutorial de bienvenida, por roles @ui", () => {
         await esperarQueNoSeAbra(cuarta);
         await avatar(cuarta).click();
         await opcionMenu(cuarta).click();
-        for (let i = 0; i < 3; i++) await boton(cuarta, "Siguiente").click();
+        for (let i = 0; i < 4; i++) await boton(cuarta, "Siguiente").click();
         await casilla(cuarta).uncheck();
         await boton(cuarta, "¡Allá vamos!").click();
         await expect.poll(() => api.leer(), { timeout: 10000 }).toBe(false);
