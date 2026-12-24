@@ -95,7 +95,10 @@ test.describe("BL-60 P — /academy pública, sin sesión, a 375 px @ui", () => 
     await expect(page.getByTestId("academy-acceso"), "ya no hay recuadro de código").toHaveCount(0);
     await expect(page.getByText(/Tengo un código|Perdí mi código/)).toHaveCount(0);
     await expect(vol("v0")).toHaveAttribute("data-abierto", "si");
-    expect(await vol("v0").getByRole("link").count(), "el gratuito se descarga").toBeGreaterThan(0);
+    // BL-114 cambió esto a propósito: el gratuito ya no trae enlaces; se pide con
+    // el formulario de recursos gratuitos (lo cubre BL-114_recursos-gratuitos.ui.spec.js).
+    await expect(vol("v0").getByRole("link"), "el gratuito ya no trae enlaces").toHaveCount(0);
+    expect(await vol("v0").getByRole("button").count(), "el gratuito se pide con el formulario").toBeGreaterThan(0);
     for (const key of ["v3", "v4", "v13"]) {
       await expect(vol(key), `${key} cerrado en la web pública`).toHaveAttribute("data-abierto", "no");
       await expect(vol(key).getByRole("link"), `${key} sin enlaces`).toHaveCount(0);
