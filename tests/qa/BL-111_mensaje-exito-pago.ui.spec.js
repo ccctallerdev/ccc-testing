@@ -21,6 +21,10 @@ const { test, expect } = require("@playwright/test");
  *     E6 · sin red: mensaje propio, con reintento.
  *     E7 · el aviso se anuncia (role=alert), cabe a 375 px y los botones
  *          miden al menos 44 px.
+ *     E8 · pago no encontrado: la pantalla NO festeja ni dice que la tarjeta
+ *          quedó registrada (hallazgo de la prueba manual del 24-dic).
+ *     E9 · `session_id` sin forma de pago: mismo aviso, sin llamar al servidor.
+ *     E10 · fallo interno o enlace usado: SÍ hubo pago, el festejo se queda.
  *   CON SESIÓN, los seis roles (a 375 px)
  *     · la pantalla ofrece «Ir a mi taller», no intenta el auto-login y no
  *       muestra ningún aviso.
@@ -36,8 +40,9 @@ const { test, expect } = require("@playwright/test");
  *   Contra QA: BASE_URL, API y ROL_<ROL>_EMAIL / ROL_<ROL>_PASS.
  *
  * ── ROJO ESPERADO sin el cambio ───────────────────────────────────────────
- *   E1, E2, E3 y E5 (la pantalla pinta el texto del servidor). E4, E6, E7 y
- *   los roles pasan igual: son la red para no romper lo que ya servía.
+ *   E1, E2, E3 y E5 (la pantalla pinta el texto del servidor), E8 y E9 (la
+ *   pantalla festeja un pago que no existe). E4, E6, E7, E10 y los roles
+ *   pasan igual: son la red para no romper lo que ya servía.
  * ═══════════════════════════════════════════════════════════════════════
  */
 
@@ -175,6 +180,41 @@ test.describe("BL-111 E — /suscripcion/exito sin sesión, a 375 px @ui", () =>
       const caja = await page.getByTestId(id).boundingBox();
       expect(caja.height, `${id} mide al menos 44 px de alto`).toBeGreaterThanOrEqual(44);
     }
+  });
+});
+
+test.describe("BL-111 S — sin pago detrás de la dirección, a 375 px @ui", () => {
+  test.describe.configure({ mode: "default" });
+  test.use({ viewport: { width: 375, height: 812 } });
+  const titulo = (page) => page.getByTestId("titulo-exito");
+  const FESTEJO = /listo|tarjeta qued[oó] registrada|pago recibido/i;
+
+  test("E8 · pago no encontrado: no festeja ni dice que la tarjeta quedó registrada", async ({ page }) => {
+    await responder(page, { status: 404, code: "SESSION_LOGIN_NOT_FOUND", message: "No such checkout.session: cs_test_bl111" });
+    await page.goto(RUTA);
+    await expect(aviso(page)).toContainText(/no encontramos este pago/i, { timeout: 20000 });
+    await expect(titulo(page)).toHaveText("No encontramos tu pago");
+    const cuerpo = await page.locator("div.mx-auto.max-w-lg").first().innerText();
+    expect(cuerpo, "sin festejo ni «tarjeta registrada»").not.toMatch(FESTEJO);
+    await expect(page.getByTestId("btn-login-fallback")).toBeVisible();
+  });
+
+  test("E9 · session_id sin forma de pago: mismo aviso y NO se llama al servidor", async ({ page }) => {
+    const cuenta = await responder(page, { status: 422, message: "sessionId inválido" });
+    await page.goto("/suscripcion/exito?session_id=abc");
+    await expect(aviso(page)).toContainText(/no encontramos este pago/i, { timeout: 20000 });
+    await expect(titulo(page)).toHaveText("No encontramos tu pago");
+    await expect(page.getByTestId("btn-reintentar-autologin")).toHaveCount(0);
+    expect(cuenta.llamadas, "un id que no es de pago no viaja al servidor").toBe(0);
+  });
+
+  test("E10 · fallo interno y enlace usado: sí hubo pago, el festejo se queda", async ({ page }) => {
+    await responder(page, { status: 500, code: "SESSION_LOGIN_FAILED", message: TEXTO_NUBE });
+    await page.goto(RUTA);
+    await expect(aviso(page)).toContainText(PROPIO, { timeout: 20000 });
+    await expect(titulo(page)).toHaveAttribute("data-sin-pago", "no");
+    await expect(titulo(page)).toHaveText(/listo/i);
+    await expect(page.locator("body")).toContainText("Tu tarjeta quedó registrada. Inicia sesión con el correo y la contraseña de tu cuenta.");
   });
 });
 
