@@ -69,7 +69,7 @@ test.afterAll(async () => {
 });
 
 test.describe("BL-60 A — GET /volumes ya no reparte los enlaces del goteo @api", () => {
-  test("A1 — sin sesión: los no gratuitos van sin enlaces ni rutas; los gratuitos conservan los suyos", async ({ request }) => {
+  test("A1 — sin sesión: los no gratuitos van sin enlaces ni rutas; los gratuitos tampoco traen enlaces (BL-114)", async ({ request }) => {
     const r = await leer(request, "/volumes");
     expect(r.status).toBe(200);
     const vols = r.data.volumes || [];
