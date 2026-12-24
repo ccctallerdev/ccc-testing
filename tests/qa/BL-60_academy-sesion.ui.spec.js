@@ -88,7 +88,7 @@ test.describe.configure({ mode: "default" });
 test.describe("BL-60 P — /academy pública, sin sesión, a 375 px @ui", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test("P1 — sin «Tengo un código»: gratis descargables y el método con candado, sin enlaces", async ({ page }, info) => {
+  test("P1 — sin «Tengo un código»: gratis con formulario (BL-114) y el método con candado, sin enlaces", async ({ page }, info) => {
     await page.goto("/academy");
     const vol = (key) => page.getByTestId(`academy-vol-${key}`);
     await expect(vol("v3"), "el catálogo trae el volumen 3 (¿corriste seed_volumenes_emulador.js?)").toBeVisible({ timeout: 30000 });
