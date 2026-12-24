@@ -126,6 +126,7 @@ test.describe("BL-114 B — POST /public/recursos @api", () => {
     const lead = doc.data();
     expect([lead.nombre, lead.email, lead.pais, lead.telefono, lead.quiereNovedades, lead.source])
       .toEqual([SOLICITUD.nombre, CORREO, "MX", TEL, true, "recursos-gratuitos"]);
+    expect(lead.telefonoLada, "el código del país se guarda aparte del teléfono").toBe("52");
     expect(lead.novedadesAceptadasEl, "fecha en que aceptó novedades").toBeTruthy();
     expect(lead.recursosEnvios.length, "un correo anotado").toBe(1);
     expect(lead.delivered, "aún no abre el enlace").toBe(false);

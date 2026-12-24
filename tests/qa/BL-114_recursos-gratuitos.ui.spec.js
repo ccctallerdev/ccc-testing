@@ -20,6 +20,7 @@ const { test, expect } = require("@playwright/test");
  *     D5 · teclado: Tab y Shift+Tab se quedan dentro de la ventana.
  *     D6 · audio sin recorte cargado: el botón abre el formulario.
  *     D7 · audio con recorte: suena el fragmento y al terminar abre el formulario.
+ *     D8 · teléfono: solo dígitos y con tope al escribir (México 10, otro país 15).
  *     A1 · /academy: gratuitos sin enlaces y con botones que abren el
  *          formulario; los del método siguen con candado.
  *   PÁGINA /recursos
@@ -150,7 +151,7 @@ test.describe("BL-114 D — Despertar, sin sesión, a 375 px @ui", () => {
     await page.getByTestId("abrir-formulario-recursos").click();
     await expect(page.getByLabel("País")).toHaveValue("MX");
     await expect(page.getByLabel(/Quiero recibir novedades/)).not.toBeChecked();
-    await expect(ventana(page).getByRole("link", { name: /aviso de privacidad/ })).toHaveAttribute("href", "/politicas-de-privacidad");
+    await expect(ventana(page).getByRole("link", { name: /aviso de privacidad/i })).toHaveAttribute("href", "/politicas-de-privacidad");
 
     await page.getByRole("button", { name: "Enviarme el enlace" }).click();
     await expect(ventana(page).getByText("Escribe tu nombre.")).toBeVisible();
@@ -225,6 +226,31 @@ test.describe("BL-114 D — Despertar, sin sesión, a 375 px @ui", () => {
       await page.keyboard.press("Shift+Tab");
       expect(await focoDentro(page), `Shift+Tab ${i + 1}: el foco sigue dentro`).toBe(true);
     }
+  });
+
+  test("D8 — teléfono: solo dígitos y con tope (México 10, otro país 15)", async ({ page }) => {
+    await page.goto("/despertar");
+    await page.getByTestId("abrir-formulario-recursos").click();
+    const tel = page.getByLabel(/Teléfono/);
+    const lada = page.getByTestId("telefono-lada");
+    await expect(lada, "México: muestra su código de país").toContainText("+52");
+    // Tecleado de más y con letras: se queda en 10 dígitos, con la máscara.
+    await tel.pressSequentially("55abc12345678999999");
+    await expect(tel, "México: 10 dígitos, lo demás no entra").toHaveValue("551-234-5678");
+    // Pegado con guiones: no pierde dígitos.
+    await tel.fill("555-123-4567");
+    await expect(tel).toHaveValue("555-123-4567");
+    await expect(tel, "sin maxLength en el campo").not.toHaveAttribute("maxlength", /.*/);
+    // Otro país: hasta 15 dígitos, sin máscara.
+    await page.getByLabel("País").selectOption("CO");
+    await expect(lada, "el código cambia con el país").toContainText("+57");
+    await tel.fill("+57 300 123 4567 890123456789");
+    await expect(tel, "otro país: 15 dígitos").toHaveValue("573001234567890");
+    // De vuelta a México: lo que sobra se corta.
+    await page.getByLabel("País").selectOption("OT");
+    await expect(lada, "«otro país» no tiene código fijo").toHaveCount(0);
+    await page.getByLabel("País").selectOption("MX");
+    await expect(tel).toHaveValue("573-001-2345");
   });
 
   test("D6 — audio sin recorte cargado: el botón abre el formulario, con su encabezado", async ({ page }) => {
