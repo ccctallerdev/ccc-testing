@@ -18,6 +18,7 @@ const { test, expect } = require("@playwright/test");
  *       P2 · «Crear mi primer mecánico» lleva a Usuarios con el alta abierta,
  *            el título de la guía y el rol Mecánico ya elegido; al cerrar, la
  *            dirección queda limpia y recargar no la reabre.
+ *            El alta dice que el teléfono es obligatorio y no deja crear sin él.
  *       P3 · tutorial: el paso «Usuarios» avisa, el botón final lleva a crear
  *            el mecánico y «Cerrar» sigue disponible.
  *     Asesor y Recepción (registran entradas, no crean usuarios)
@@ -174,6 +175,10 @@ test.describe("BL-110 — taller sin mecánicos, por roles @ui", () => {
       await expect(page.getByTestId("guia-primer-mecanico")).toBeVisible();
       await expect(altaAbierta(page)).toContainText("Registra a tu primer mecánico");
       await expect(altaAbierta(page).locator("select")).toHaveValue("MECANICO");
+      // Hallazgo de la prueba manual: el servidor exige el teléfono en el alta y
+      // el formulario dejaba enviar sin él («Error de validación», sin decir qué).
+      await expect(page.getByTestId("alta-falta-telefono")).toHaveText("Obligatorio: 10 dígitos.");
+      await expect(altaAbierta(page).getByRole("button", { name: "Crear usuario" })).toBeDisabled();
       await sinDesborde(page);
 
       // Cerrar limpia la dirección; recargar no reabre el alta. No se crea nada.
