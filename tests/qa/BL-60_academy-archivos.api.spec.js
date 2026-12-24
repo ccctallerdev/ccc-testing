@@ -86,8 +86,10 @@ test.describe("BL-60 A — GET /volumes ya no reparte los enlaces del goteo @api
     }
     const cuerpo = JSON.stringify(privados);
     expect(cuerpo, "ninguna ruta privada en la respuesta").not.toContain("academia/");
+    // BL-114 cambió esto a propósito: los gratuitos tampoco traen enlaces (se
+    // entregan con el formulario de la landing). Lo cubre BL-114_recursos-gratuitos.api.spec.js.
     const gratis = vols.filter((v) => v.gratis === true);
-    expect(gratis.some((v) => v.pdfUrl || v.audioUrl), "los gratuitos siguen con sus enlaces").toBe(true);
+    expect(gratis.some((v) => v.pdfUrl || v.audioUrl), "los gratuitos ya no traen enlaces").toBe(false);
   });
 
   test("A2 — ?all=1 sin sesión tampoco los entrega; con sesión de taller, se rechaza", async ({ request }) => {
